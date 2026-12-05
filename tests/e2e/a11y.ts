@@ -13,9 +13,9 @@ export async function expectAccessible(page: Page, screen: string) {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.waitForTimeout(350); // let colour transitions settle before measuring
     problems.push(...(await audit(page)).map((p) => `${colorScheme}: ${p}`));
-    const count = await page.locator('a, button:not([disabled]), input:not([type=hidden]), select, textarea').count();
+    const count = await page.locator('a, button:not([disabled]), input:not([type=hidden]), select, textarea, summary').count();
     for (let i = 0; i < count; i++) {
-      const control = page.locator('a, button:not([disabled]), input:not([type=hidden]), select, textarea').nth(i);
+      const control = page.locator('a, button:not([disabled]), input:not([type=hidden]), select, textarea, summary').nth(i);
       if (!(await control.isVisible())) continue;
       await page.keyboard.press('Tab'); // real keyboard focus, so :focus-visible applies
       await control.focus();
@@ -58,6 +58,18 @@ function focusIndicator(page: Page) {
     let under: readonly number[] | null = band && parseFloat(band[2]!) >= reach && rgb(band[1]!)[3] === 1 ? rgb(band[1]!) : null;
     for (let node: Element | null = el.parentElement; !under && node; node = node.parentElement) { const bg = rgb(getComputedStyle(node).backgroundColor); if (bg[3] === 1) under = bg; }
     under ??= [255, 255, 255, 1];
+    // The whole ring must be on screen: an ancestor that clips its overflow (a rounded card with overflow hidden)
+    // can cut it off, leaving a line on one side only (found on a collapsed "Show more" row, 6 Dec).
+    const box = el.getBoundingClientRect();
+    for (let node: Element | null = el.parentElement; node && node !== document.body; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+      // Overflow is clipped at the padding box: inside the borders.
+      const outer = node.getBoundingClientRect();
+      const clip = { left: outer.left + parseFloat(style.borderLeftWidth), top: outer.top + parseFloat(style.borderTopWidth), right: outer.right - parseFloat(style.borderRightWidth), bottom: outer.bottom - parseFloat(style.borderBottomWidth) };
+      const cut = Math.max(clip.left - (box.left - reach), clip.top - (box.top - reach), (box.right + reach) - clip.right, (box.bottom + reach) - clip.bottom);
+      if (cut > 0.5) { problems.push(`focus ring cut off by ${cut.toFixed(1)}px (overflow ${style.overflowX}/${style.overflowY}): ${name}`); break; }
+    }
     const behind = contrast(ring, under);
     if (behind < 3) problems.push(`focus ring ${behind.toFixed(2)}:1 against what is behind it: ${name}`);
     // The gap: a ring the colour of the control it surrounds must stand clear of it.

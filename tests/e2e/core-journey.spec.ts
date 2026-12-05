@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectAccessible, expectHouseTypeface } from './a11y';
+import { MORE_SUMMARY_CLASS } from '../../src/lib/ui';
 
 // The journey reads this repository's own demo skills from GitHub, as a visitor would.
 const REPO = 'https://github.com/flenry/skill-label';
@@ -64,6 +65,16 @@ test('paste a link, read the label, follow the evidence, reopen it, and be refus
   expect(await ownWords(page)).not.toMatch(/\b(safe|unsafe|dangerous|malicious|score:|risk score|\d+\s*\/\s*100)\b/i);
   await expectAccessible(page, 'label with findings');
 
+  // A long category folds its rest behind "Show N more findings". The demo has none that long, so put the same
+  // control, with the page's own classes, into a findings card and check its focus ring is not cut off.
+  await page.evaluate((summaryClass) => {
+    const card = document.querySelector('[aria-labelledby$="-contacts"] .k-card');
+    if (!card) throw new Error('no findings card');
+    card.insertAdjacentHTML('beforeend', `<details class="border-t border-line"><summary class="${summaryClass}">Show 1 more finding</summary></details>`);
+  }, MORE_SUMMARY_CLASS);
+  await expectAccessible(page, 'label with a folded category');
+  await page.reload();
+
   // G4: the address works in a fresh browser, and the same link leads to the same address.
   const other = await browser.newContext();
   const second = await other.newPage();
@@ -81,6 +92,11 @@ test('paste a link, read the label, follow the evidence, reopen it, and be refus
   for (const check of CHECKS) await expect(page.getByRole('rowheader', { name: new RegExp(`^${check}`) })).toBeVisible();
   await expect(page.getByText('None found')).toHaveCount(5);
   await expectAccessible(page, 'label with nothing found');
+
+  // The whole repository: a list of the skills found, each a link in an edge-to-edge row.
+  await read(page, REPO);
+  await expect(page.getByRole('heading', { level: 2, name: /skills found$/ })).toBeVisible({ timeout: 60_000 });
+  await expectAccessible(page, 'label of a whole repository');
 
   // G5: refusals say what happened and make no label.
   await read(page, 'https://gitlab.com/some/skill');

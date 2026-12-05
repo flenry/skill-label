@@ -44,7 +44,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
         <section className="mt-16">
           <h2 className="k-h3 text-[22px]">What the label lists</h2>
-          <Card className="k-divide mt-4 overflow-hidden !p-0">
+          <Card className="k-divide mt-4 !p-0">
             {CATEGORIES.map((category) => (
               <div key={category} className="px-5 py-4">
                 <h3 className="k-strong">{CATEGORY_INFO[category].title}</h3>

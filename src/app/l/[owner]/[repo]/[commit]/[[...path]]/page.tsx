@@ -7,6 +7,7 @@ import { CATEGORIES, type Category, type Finding, type SkillLabel } from '@/lib/
 import { CATEGORY_INFO } from '@/lib/analyze/categories';
 import { getLabel, labelHref, type StoredLabel } from '@/lib/labels';
 import { origin } from '@/lib/request';
+import { MORE_SUMMARY_CLASS } from '@/lib/ui';
 import { repositoryUrl, sourceLineUrl, treeUrl } from '@/lib/source/github';
 
 type Params = Promise<{ owner: string; repo: string; commit: string; path?: string[] }>;
@@ -50,13 +51,13 @@ function CategorySection({ category, findings, label, skill, id }: { category: C
   return (
     <section className="mt-6" aria-labelledby={id}>
       <h3 id={id} className="k-h3 px-1">{CATEGORY_INFO[category].title} <span className="text-muted">({findings.length})</span></h3>
-      <Card className="mt-3 overflow-hidden !p-0">
+      <Card className="mt-3 !p-0">
         <ul className="k-divide">
           {first.map((finding, i) => <FindingRow key={i} finding={finding} label={label} skill={skill} />)}
         </ul>
         {rest.length ? (
           <details className="border-t border-line">
-            <summary className="k-small k-strong flex min-h-12 cursor-pointer items-center px-5 underline underline-offset-4">Show {plural(rest.length, 'more finding')}</summary>
+            <summary className={MORE_SUMMARY_CLASS}>Show {plural(rest.length, 'more finding')}</summary>
             <ul className="k-divide border-t border-line">
               {rest.map((finding, i) => <FindingRow key={i} finding={finding} label={label} skill={skill} />)}
             </ul>
@@ -82,7 +83,7 @@ function Skill({ skill, index, label, only }: { skill: SkillLabel; index: number
 
       {skill.findings.length === 0 ? <Note className="mt-5">Nothing found by these checks. That is what the rules saw at this commit, not a promise about what the skill does.</Note> : null}
 
-      <Card className="mt-5 overflow-hidden !p-0">
+      <Card className="mt-5 !p-0">
         <table className="w-full text-left">
           <caption className="sr-only">Findings by check for {skill.name}</caption>
           <thead className="sr-only"><tr><th scope="col">Check</th><th scope="col">Findings</th></tr></thead>
@@ -113,7 +114,7 @@ function Skill({ skill, index, label, only }: { skill: SkillLabel; index: number
         <section className="mt-6" aria-labelledby={`${id}-mentioned`}>
           <h3 id={`${id}-mentioned`} className="k-h3 px-1">Links only mentioned <span className="text-muted">({skill.mentioned.length})</span></h3>
           <p className="k-small k-muted mt-1 px-1">Hosts that appear in text or documentation, not in a command. They are not counted as contacts.</p>
-          <Card className="mt-3 overflow-hidden !p-0">
+          <Card className="mt-3 !p-0">
             <ul className="k-divide">
               {skill.mentioned.slice(0, 40).map((mention) => (
                 <li key={mention.host} className="k-small px-5 py-3 [overflow-wrap:anywhere]">
@@ -144,7 +145,7 @@ export default async function LabelPage({ params }: { params: Params }) {
           {label.owner}/{label.repo}
         </h1>
 
-        <Card className="mt-6 overflow-hidden !p-0">
+        <Card className="mt-6 !p-0">
           <dl className="k-divide">
             <div className="px-5 py-4">
               <dt className="k-small k-muted">Repository</dt>
@@ -176,7 +177,7 @@ export default async function LabelPage({ params }: { params: Params }) {
         {single ? null : (
           <section className="mt-8" aria-labelledby="skills-found">
             <h2 id="skills-found" className="k-h3 px-1">{plural(label.skills.length, 'skill')} found</h2>
-            <Card className="mt-3 overflow-hidden !p-0">
+            <Card className="mt-3 !p-0">
               <ul className="k-divide">
                 {label.skills.map((skill, index) => (
                   <li key={index} className="flex min-h-13 items-center justify-between gap-3 px-5">
