@@ -4,13 +4,13 @@ import type { ReactNode } from 'react';
 export const DEMO_LINK = 'https://github.com/flenry/skill-label/tree/main/examples/risky-skill';
 export const QUIET_DEMO_LINK = 'https://github.com/flenry/skill-label/tree/main/examples/quiet-skill';
 
-/** Skill label's mark: a tomato luggage tag with an ink outline and two ink lines of "print". */
+/** Skill label's mark: a tomato label with an ink outline, a heavy title bar and two lines of "print". */
 export function Mark({ className = 'size-7' }: { className?: string }) {
   return (
     <svg viewBox="0 0 28 28" aria-hidden="true" className={className}>
-      <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h9.6a2.5 2.5 0 0 1 1.8.7l6 6a2.5 2.5 0 0 1 0 3.6l-6 6a2.5 2.5 0 0 1-1.8.7H6.5A2.5 2.5 0 0 1 4 19.5z" fill="var(--primary)" stroke="var(--outline)" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M8 11h7M8 15h5" stroke="var(--primary-foreground)" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="19.5" cy="13.5" r="1.4" fill="var(--primary-foreground)" />
+      <rect x="3" y="2" width="22" height="24" rx="5" fill="var(--primary)" stroke="var(--outline)" strokeWidth="2" />
+      <path d="M8 8.5h12" stroke="var(--primary-foreground)" strokeWidth="3.2" strokeLinecap="round" />
+      <path d="M8 14.5h12M8 19.5h7" stroke="var(--primary-foreground)" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
 }
