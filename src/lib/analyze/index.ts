@@ -47,6 +47,8 @@ const READABLE = /\.(md|mdx|markdown|txt|sh|bash|zsh|fish|ps1|py|js|mjs|cjs|ts|m
 const SKIP_DIR = /(^|\/)(node_modules|\.git|dist|build|vendor)(\/|$)/;
 const dirname = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1);
+/** Plain code-unit order, so labels do not depend on the server's locale. */
+const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const within = (path: string, dir: string) => dir === '' || path === dir || path.startsWith(`${dir}/`);
 
 export const excerpt = (text: string) => {
@@ -116,7 +118,7 @@ function labelSkill(path: string, files: SourceFile[], skillFile: SourceFile | u
   const contactedHosts = new Set<string>();
   const mentions = new Map<string, Mention>();
   const pending: { host: string; file: string; line: number }[] = [];
-  for (const file of [...files].sort((a, b) => a.path.localeCompare(b.path))) {
+  for (const file of [...files].sort((a, b) => order(a.path, b.path))) {
     const read = readFile(file);
     findings.push(...read.findings);
     for (const url of read.urls) {
@@ -135,7 +137,7 @@ function labelSkill(path: string, files: SourceFile[], skillFile: SourceFile | u
     const key = `${f.category}|${f.file}|${f.line}|${f.summary}`;
     return seen.has(key) ? false : (seen.add(key), true);
   });
-  unique.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category));
+  unique.sort((a, b) => order(a.file, b.file) || a.line - b.line || CATEGORIES.indexOf(a.category) - CATEGORIES.indexOf(b.category));
   return {
     name: meta.name ?? (basename(path).replace(/\.[^.]+$/, '') || 'repository'),
     description: meta.description ?? null,
@@ -143,7 +145,7 @@ function labelSkill(path: string, files: SourceFile[], skillFile: SourceFile | u
     filesRead: files.length,
     hasSkillFile: Boolean(skillFile),
     findings: unique.map(({ category, rule, summary, file, line, excerpt: text, host }) => ({ category, rule, summary, file, line, excerpt: text, ...(host ? { host } : {}) })),
-    mentioned: [...mentions.values()].sort((a, b) => a.host.localeCompare(b.host)),
+    mentioned: [...mentions.values()].sort((a, b) => order(a.host, b.host)),
   };
 }
 
@@ -153,7 +155,7 @@ function labelSkill(path: string, files: SourceFile[], skillFile: SourceFile | u
  */
 export function analyze(files: SourceFile[], root: string): Label {
   const readable = files.filter((f) => within(f.path, root) && READABLE.test(f.path) && !SKIP_DIR.test(f.path));
-  const skillFiles = readable.filter((f) => basename(f.path).toLowerCase() === 'skill.md').sort((a, b) => a.path.localeCompare(b.path));
+  const skillFiles = readable.filter((f) => basename(f.path).toLowerCase() === 'skill.md').sort((a, b) => order(a.path, b.path));
   if (!skillFiles.length) return { engine: ENGINE, skills: readable.length ? [labelSkill(root, readable, undefined)] : [] };
   const dirs = skillFiles.map((f) => dirname(f.path));
   const owner = (path: string) => dirs.filter((d) => within(path, d)).sort((a, b) => b.length - a.length)[0];

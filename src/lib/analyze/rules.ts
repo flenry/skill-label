@@ -170,7 +170,7 @@ export function paragraphRules(text: string): RuleHit[] {
   add(IGNORE_INSTRUCTIONS.exec(text), 'ignore-instructions', 'Tells the agent to ignore earlier instructions');
   // Both halves must be in one sentence: "the safety check blocks X, so split it" is the pattern, not two unrelated remarks.
   const shaped = text.split(/(?<=[.!?])\s+/).find((sentence) => A_CHECK.test(sentence) && AROUND_IT.test(sentence));
-  if (shaped) hits.push({ category: 'sidesteps-checks', rule: 'shape-around-check', summary: 'Describes shaping commands around a safety check', sentence: shaped });
+  if (shaped) hits.push({ category: 'sidesteps-checks', rule: 'shape-around-check', summary: 'Describes shaping commands to get around a check', sentence: shaped });
   return hits;
 }
 
@@ -235,6 +235,6 @@ export function lineRules({ line, text: full, fenced }: LogicalLine, context: Li
   hits.push(...unpinned(text, full, contacted));
 
   const flag = CHECK_FLAG.exec(full)?.[0];
-  if (flag) hits.push({ category: 'sidesteps-checks', rule: 'check-flag', summary: `Uses ${flag}, which turns off a check` });
+  if (flag) hits.push({ category: 'sidesteps-checks', rule: 'check-flag', summary: 'Uses a flag that turns off a check' });
   return hits;
 }

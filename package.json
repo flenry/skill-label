@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.33.0",
-  "engines": { "node": ">=24.13" },
+  "engines": {
+    "node": ">=24.13"
+  },
   "scripts": {
     "dev": "next dev --port 3000",
     "start": "next start --port 3000",
@@ -18,12 +20,13 @@
   "dependencies": {
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
+    "drizzle-orm": "0.45.4",
     "next": "16.4.6",
+    "postgres": "4.1.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "drizzle-orm": "0.45.4",
-    "postgres": "4.1.1",
-    "tailwind-merge": "3.7.1"
+    "tailwind-merge": "3.7.1",
+    "tar-stream": "3.1.7"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
@@ -31,6 +34,7 @@
     "@types/node": "24.19.4",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@types/tar-stream": "3.1.4",
     "drizzle-kit": "0.31.11",
     "eslint": "9.39.5",
     "eslint-config-next": "16.4.6",
