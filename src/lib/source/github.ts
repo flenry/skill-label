@@ -49,7 +49,7 @@ export function selectionRoot(link: Pick<GitHubLink, 'kind' | 'path'>): string {
 
 export const repositoryUrl = (owner: string, repo: string) => `https://github.com/${owner}/${repo}`;
 /** Link to a line of a file at the labelled commit, so every finding can be checked at its source. */
-export const sourceLineUrl = (owner: string, repo: string, commit: string, file: string, line: number) =>
-  `https://github.com/${owner}/${repo}/blob/${commit}/${file.split('/').map(encodeURIComponent).join('/')}?plain=1#L${line}`;
+export const sourceLineUrl = (owner: string, repo: string, commit: string, file: string, line: number, endLine?: number) =>
+  `https://github.com/${owner}/${repo}/blob/${commit}/${file.split('/').map(encodeURIComponent).join('/')}?plain=1#L${line}${endLine && endLine > line ? `-L${endLine}` : ''}`;
 export const treeUrl = (owner: string, repo: string, commit: string, path: string) =>
   `https://github.com/${owner}/${repo}/tree/${commit}${path ? `/${path.split('/').map(encodeURIComponent).join('/')}` : ''}`;

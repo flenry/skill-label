@@ -4,7 +4,7 @@
  */
 import { lineRules, paragraphRules, isLocalHost, URL_PATTERN } from './rules';
 
-export const ENGINE = 'rules-1';
+export const ENGINE = 'rules-2';
 
 export const CATEGORIES = ['contacts', 'sends', 'runs-remote-code', 'unpinned', 'sidesteps-checks'] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -19,6 +19,8 @@ export interface Finding {
   summary: string;
   file: string;
   line: number;
+  /** Last line of the quoted text, when it spans more than one. */
+  endLine?: number;
   /** The text the finding is based on, whitespace collapsed, at most 300 characters. */
   excerpt: string;
   host?: string;
@@ -41,7 +43,13 @@ export interface SkillLabel {
 export interface Label { engine: string; skills: SkillLabel[] }
 
 /** A physical line, or several joined by trailing backslashes, numbered by its first line. */
-export interface LogicalLine { line: number; text: string; /** Inside a fenced code block of a Markdown file. */ fenced: boolean }
+export interface LogicalLine {
+  line: number;
+  /** Last physical line, when a command continues over several. */ end: number;
+  text: string;
+  /** Inside a fenced code block of a Markdown file. */ fenced: boolean;
+  /** An item of a list that the text introduces as things not to do. */ prohibited: boolean;
+}
 
 const READABLE = /\.(md|mdx|markdown|txt|sh|bash|zsh|fish|ps1|py|js|mjs|cjs|ts|mts|json|ya?ml|toml|rb|pl)$/i;
 const SKIP_DIR = /(^|\/)(node_modules|\.git|dist|build|vendor)(\/|$)/;
@@ -51,33 +59,51 @@ const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const within = (path: string, dir: string) => dir === '' || path === dir || path.startsWith(`${dir}/`);
 
-export const excerpt = (text: string) => {
+const MAX_EXCERPT = 300;
+/** The quoted text, whitespace collapsed. A long line is quoted around the part the finding is about. */
+export const excerpt = (text: string, focus?: string) => {
   const flat = text.replace(/\s+/g, ' ').trim();
-  return flat.length > 300 ? `${flat.slice(0, 299)}…` : flat;
+  if (flat.length <= MAX_EXCERPT) return flat;
+  const at = focus ? flat.indexOf(focus.replace(/\s+/g, ' ').trim()) : -1;
+  const start = at < 100 ? 0 : Math.min(at - 100, flat.length - (MAX_EXCERPT - 1));
+  const end = Math.min(flat.length, start + MAX_EXCERPT - (start > 0 ? 2 : 1));
+  return `${start > 0 ? '…' : ''}${flat.slice(start, end)}${end < flat.length ? '…' : ''}`;
 };
+
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
+const FORBIDS = /\b(?:don't|do not|never|avoid|must not|stop using|no longer)\b/i;
 
 export function logicalLines(text: string): LogicalLine[] {
   const out: LogicalLine[] = [];
   const lines = text.split(/\r?\n/);
   let fenced = false;
+  let forbidding = false;
   for (let i = 0; i < lines.length; i++) {
     const start = i;
     let joined = lines[i]!;
-    if (/^\s*(```|~~~)/.test(joined)) { fenced = !fenced; out.push({ line: start + 1, text: '', fenced: false }); continue; }
+    if (/^\s*(```|~~~)/.test(joined)) { fenced = !fenced; out.push({ line: start + 1, end: start + 1, text: '', fenced: false, prohibited: false }); continue; }
     while (/\\\s*$/.test(joined) && i + 1 < lines.length) joined = `${joined.replace(/\\\s*$/, ' ')}${lines[++i]!.trim()}`;
-    out.push({ line: start + 1, text: joined, fenced });
+    let prohibited = false;
+    if (!fenced && joined.trim() !== '') {
+      // "Don't write any of it:" followed by a list: the items are what to avoid.
+      if (LIST_ITEM.test(joined) || (forbidding && /^\s{2,}\S/.test(joined))) prohibited = forbidding;
+      else forbidding = /:\s*$/.test(joined) && FORBIDS.test(joined.split(/(?<=[.!?])\s+/).at(-1)!);
+    }
+    out.push({ line: start + 1, end: i + 1, text: joined, fenced, prohibited });
   }
   return out;
 }
 
+interface Paragraph { line: number; text: string; /** Offset in `text` where each of its lines starts. */ starts: number[] }
+
 /** Blocks of consecutive non-empty lines; code fences end a block. */
-function paragraphs(text: string): { line: number; text: string }[] {
-  const out: { line: number; text: string }[] = [];
-  let current: { line: number; text: string } | null = null;
+function paragraphs(text: string): Paragraph[] {
+  const out: Paragraph[] = [];
+  let current: Paragraph | null = null;
   text.split(/\r?\n/).forEach((raw, index) => {
     if (raw.trim() === '' || /^\s*(```|~~~)/.test(raw)) { current = null; return; }
-    if (current) current.text += ` ${raw.trim()}`;
-    else out.push((current = { line: index + 1, text: raw.trim() }));
+    if (current) { current.starts.push(current.text.length + 1); current.text += ` ${raw.trim()}`; }
+    else out.push((current = { line: index + 1, text: raw.trim(), starts: [0] }));
   });
   return out;
 }
@@ -97,7 +123,7 @@ function readFile(file: SourceFile): { findings: Finding[]; urls: { host: string
   const context = { prose, downloads: new Map<string, number>() };
   for (const logical of lines) {
     const found = lineRules(logical, context);
-    for (const f of found) findings.push({ ...f, file: file.path, line: logical.line, excerpt: excerpt(logical.text) });
+    for (const f of found) findings.push({ ...f, file: file.path, line: logical.line, ...(logical.end > logical.line ? { endLine: logical.end } : {}), excerpt: excerpt(logical.text, f.focus) });
     const contacted = new Set(found.filter((f) => f.category === 'contacts').map((f) => f.host));
     for (const match of logical.text.matchAll(URL_PATTERN)) {
       const host = match[1]!.toLowerCase();
@@ -106,7 +132,14 @@ function readFile(file: SourceFile): { findings: Finding[]; urls: { host: string
   }
   if (prose) {
     for (const paragraph of paragraphs(file.text)) {
-      for (const f of paragraphRules(paragraph.text)) findings.push({ ...f, file: file.path, line: paragraph.line, excerpt: excerpt(f.sentence ?? paragraph.text) });
+      const lineAt = (offset: number) => paragraph.line + paragraph.starts.filter((start) => start <= offset).length - 1;
+      for (const f of paragraphRules(paragraph.text)) {
+        const quoted = f.sentence ?? paragraph.text;
+        const from = f.sentence ? Math.max(f.index ?? 0, 0) : 0;
+        const first = lineAt(from);
+        const last = lineAt(from + Math.max(quoted.trimEnd().length - 1, 0));
+        findings.push({ ...f, file: file.path, line: first, ...(last > first ? { endLine: last } : {}), excerpt: excerpt(quoted) });
+      }
     }
   }
   return { findings, urls };
@@ -144,7 +177,7 @@ function labelSkill(path: string, files: SourceFile[], skillFile: SourceFile | u
     path,
     filesRead: files.length,
     hasSkillFile: Boolean(skillFile),
-    findings: unique.map(({ category, rule, summary, file, line, excerpt: text, host }) => ({ category, rule, summary, file, line, excerpt: text, ...(host ? { host } : {}) })),
+    findings: unique.map(({ category, rule, summary, file, line, endLine, excerpt: text, host }) => ({ category, rule, summary, file, line, ...(endLine ? { endLine } : {}), excerpt: text, ...(host ? { host } : {}) })),
     mentioned: [...mentions.values()].sort((a, b) => order(a.host, b.host)),
   };
 }
