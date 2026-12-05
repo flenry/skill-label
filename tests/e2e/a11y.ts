@@ -46,21 +46,36 @@ function focusIndicator(page: Page) {
     const inRow = Boolean(row) && /inset/.test(rowShadow) && rowShadow.includes(norm(ink).startsWith('#') ? (() => { const h = norm(ink); return `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`; })() : ink);
     const name = (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 32);
     if (outlined && inRow) return [`two focus indicators (outline and row): ${name}`];
-    return outlined || inRow ? [] : [`focus indicator not ink (${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}): ${name}`];
+    if (!outlined && !inRow) return [`focus indicator not ink (${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}): ${name}`];
+    if (!outlined) return [];
+    // The ring must be seen against what is painted under it (3:1, WCAG 1.4.11): the control's own band when it
+    // draws one (a solid box-shadow at least as wide as the ring's reach), otherwise the nearest painted ancestor.
+    const rgb = (c: string) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; return [d[0]!, d[1]!, d[2]!, d[3]! / 255] as const; };
+    const lum = (c: readonly number[]) => { const [r, g, b] = [c[0]!, c[1]!, c[2]!].map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
+    const reach = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
+    const band = /^(rgba?\([^)]+\)|#[0-9a-f]+|[a-z]+\([^)]+\))\s+0px\s+0px\s+0px\s+([\d.]+)px$/i.exec(cs.boxShadow);
+    let under: readonly number[] | null = band && parseFloat(band[2]!) >= reach && rgb(band[1]!)[3] === 1 ? rgb(band[1]!) : null;
+    for (let node: Element | null = el.parentElement; !under && node; node = node.parentElement) { const bg = rgb(getComputedStyle(node).backgroundColor); if (bg[3] === 1) under = bg; }
+    under ??= [255, 255, 255, 1];
+    const [hi, lo] = [lum(rgb(cs.outlineColor)), lum(under)].sort((a, b) => b - a);
+    const ratio = (hi! + 0.05) / (lo! + 0.05);
+    return ratio >= 3 ? [] : [`focus ring ${ratio.toFixed(2)}:1 against what is behind it: ${name}`];
   });
 }
 
-/** The bundled house typeface actually loaded and is what headings render in (not a silent fallback). */
+/** The theme's bundled typeface actually loaded and is what the page renders in (not a silent fallback). */
 export async function expectHouseTypeface(page: Page) {
   const type = await page.evaluate(async () => {
     await document.fonts.ready;
-    const heading = document.querySelector('h1') ?? document.body;
+    const first = (family: string) => family.split(',')[0]!.replace(/["']/g, '').trim();
+    const wanted = first(getComputedStyle(document.documentElement).getPropertyValue('--font-body'));
     return {
-      first: getComputedStyle(heading).fontFamily.split(',')[0]!.replace(/["']/g, '').trim(),
-      loaded: [...document.fonts].some((f) => f.family.replace(/["']/g, '') === 'Nunito Variable' && f.status === 'loaded'),
+      wanted: wanted !== '',
+      body: first(getComputedStyle(document.body).fontFamily) === wanted,
+      loaded: [...document.fonts].some((f) => first(f.family) === wanted && f.status === 'loaded'),
     };
   });
-  expect(type, 'house typeface').toEqual({ first: 'Nunito Variable', loaded: true });
+  expect(type, 'theme typeface').toEqual({ wanted: true, body: true, loaded: true });
 }
 
 function audit(page: Page, focusedOnly = false) {
