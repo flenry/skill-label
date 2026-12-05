@@ -31,7 +31,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             <div>
               <Label htmlFor="link">Link to a skill on GitHub</Label>
               <Input id="link" name="link" type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={600}
-                defaultValue={link} placeholder="https://github.com/owner/repository" aria-describedby="link-help" />
+                defaultValue={link} placeholder="github.com/owner/repo" aria-describedby="link-help" />
               <p id="link-help" className="mt-2 text-[14px] text-muted-foreground">A repository, a folder in it, or a SKILL.md file. Public repositories only.</p>
             </div>
             <ReadButton />

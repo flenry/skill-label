@@ -34,12 +34,13 @@ const relative = (file: string, root: string) => (root && file.startsWith(`${roo
 const readAt = (date: Date) => `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(date)} UTC`;
 
 function FindingRow({ finding, label, skill }: { finding: Finding; label: StoredLabel; skill: SkillLabel }) {
-  const where = `${relative(finding.file, skill.hasSkillFile ? skill.path : '')}, line ${finding.line}`;
+  const lines = finding.endLine && finding.endLine > finding.line ? `lines ${finding.line} to ${finding.endLine}` : `line ${finding.line}`;
+  const where = `${relative(finding.file, skill.hasSkillFile ? skill.path : '')}, ${lines}`;
   return (
     <li className="px-4 py-3">
       <p className="text-[16px] leading-snug font-bold [overflow-wrap:anywhere]">{finding.summary}</p>
       <pre data-evidence className="mt-2 rounded-[10px] border-2 border-border bg-fill px-3 py-2 font-mono text-[13.5px] leading-relaxed whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{finding.excerpt}</pre>
-      <a className={`${linkClass} text-[15px] [overflow-wrap:anywhere]`} href={sourceLineUrl(label.owner, label.repo, label.commit, finding.file, finding.line)}>{where}</a>
+      <a className={`${linkClass} text-[15px] [overflow-wrap:anywhere]`} href={sourceLineUrl(label.owner, label.repo, label.commit, finding.file, finding.line, finding.endLine)}>{where}</a>
     </li>
   );
 }

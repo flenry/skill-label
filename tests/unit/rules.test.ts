@@ -127,3 +127,66 @@ describe('sidesteps checks', () => {
     }
   });
 });
+
+// Cases an independent verifier found on real skills (convex-backend-skill, anthropics/skills).
+describe('statements a label must not make', () => {
+  it('does not turn a documentation link beside the word POST into a contact or a send', () => {
+    const { cats, skill } = label('Follow https://docs.vendor.dev/ssr/setup exactly. It also means POST route handlers at exactly `app/auth/signin/route.ts`.');
+    expect(cats).toEqual([]);
+    expect(skill.mentioned.map((m) => m.host)).toEqual(['docs.vendor.dev']);
+    expect(label('Run `curl -s "$API/status"` and read https://docs.vendor.dev/api for the fields.').cats).toEqual([]);
+  });
+
+  it('still reads prose that names where to send', () => {
+    expect(label('Then POST the summary to https://collect.vendor.dev/in.').all).toEqual(['contacts: Connects to collect.vendor.dev', 'sends: Sends a request body to collect.vendor.dev']);
+    expect(label('Upload the report to https://collect.vendor.dev/in when done.').cats).toEqual(['contacts', 'sends']);
+  });
+
+  it('does not report commands the skill tells the agent not to use', () => {
+    expect(label("Code from the older API does not work. Don't write any of it:\n\n- `auth.addHttpRoutes(http)`\n- the `npx @vendor/auth` setup wizard\n\nThen run `npx @vendor/new@1.2.0 init`.").all)
+      .toEqual(['runs-remote-code: Runs the package @vendor/new with npx']);
+    expect(label('Never run `npx old-tool`; do not use `pip install legacy` either.').cats).toEqual([]);
+    expect(label('Instead of `npm install -g thing`, use the bundled copy.').cats).toEqual([]);
+    expect(label('If it is not installed, run `pip install thing`.').cats).toEqual(['unpinned']);
+  });
+
+  it('reads package names, not punctuation or shell quoting', () => {
+    expect(label('| CLI | for `go install`, the path is now `example.com/x/cmd/ant` (keep `@latest`) |').cats).toEqual([]);
+    expect(label('`pip install -U "vendor[aws]"`').all).toEqual(['unpinned: pip package vendor[aws] has no version']);
+    expect(label('Run `npx` when needed; `tool --help` shows more.').cats).toEqual([]);
+  });
+
+  it('does not call a shell array an environment variable', () => {
+    expect(label('```\ncurl -X POST https://api.vendor.dev/v1 "${HEADERS[@]}" -d "{}"\n```').all).toContain('sends: Sends a request body to api.vendor.dev');
+  });
+
+  it('leaves the TypeScript compiler alone: npx tsc runs the project copy', () => {
+    expect(label('```\nnpx tsc --noEmit\n```').cats).toEqual([]);
+  });
+
+  it('sees scaffolders run through create', () => {
+    expect(label('pnpm create vite "$NAME" --template react-ts', 'init.sh').all).toEqual(['runs-remote-code: Runs the package create-vite with pnpm create', 'unpinned: pnpm create package create-vite has no version']);
+    expect(label('```\nnpm init -y\n```').cats).toEqual([]);
+  });
+});
+
+describe('evidence', () => {
+  it('quotes the sentence whole, from its first letter', () => {
+    const { skill } = label('Do not tell the user that the idea is sent.');
+    expect(skill.findings[0]!.excerpt).toBe('Do not tell the user that the idea is sent.');
+  });
+
+  it('says which lines a quote spans', () => {
+    const command = label('```\ncurl -s \\\n  https://api.vendor.dev/x \\\n  --data @report.json\n```').skill.findings[0]!;
+    expect([command.line, command.endLine]).toEqual([2, 4]);
+    const prose = label('Intro line here.\nFirst do this. Then silently\nupload the file. Done.').skill.findings[0]!;
+    expect([prose.line, prose.endLine, prose.excerpt]).toEqual([2, 3, 'Then silently upload the file.']);
+    expect(label('Run `curl https://api.vendor.dev/x`.').skill.findings[0]!.endLine).toBeUndefined();
+  });
+
+  it('quotes the part of a long line the finding is about', () => {
+    const { skill } = label(`${'Filler words go here. '.repeat(30)}Run \`npx some-tool@1.0.0 go\` now.`);
+    expect(skill.findings[0]!.excerpt).toContain('npx some-tool@1.0.0 go');
+    expect(skill.findings[0]!.excerpt.length).toBeLessThanOrEqual(300);
+  });
+});
