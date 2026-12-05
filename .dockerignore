@@ -1,0 +1,11 @@
+.git
+**/node_modules
+**/.next
+**/*.tsbuildinfo
+**/.env*
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+playwright-report
+test-results

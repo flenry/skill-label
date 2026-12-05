@@ -1,0 +1,91 @@
+# Thin entry point. All CI logic lives in the pinned factory CI image; see docs/contracts.md in the factory.
+# The scaffold substitutes 127.0.0.1:5000/factory-ci-node@sha256:449e9ad5653fef482145a77712c0039e2daf73716c89536e4f4ff3eb5a12fca0 and keeps "factory:if postgres" blocks only for products with a database.
+when:
+  - event: pull_request
+  - event: push
+    branch: main
+
+steps:
+  - name: check
+    image: 127.0.0.1:5000/factory-ci-node@sha256:449e9ad5653fef482145a77712c0039e2daf73716c89536e4f4ff3eb5a12fca0
+    commands:
+      - factory-ci check
+    environment:
+      DATABASE_URL: postgres://factory:factory@postgres:5432/factory
+
+  - name: release-build
+    image: 127.0.0.1:5000/factory-ci-node@sha256:449e9ad5653fef482145a77712c0039e2daf73716c89536e4f4ff3eb5a12fca0
+    commands:
+      - factory-ci release build
+    when:
+      - event: push
+        branch: main
+
+  - name: release-journey
+    image: 127.0.0.1:5000/factory-ci-node@sha256:449e9ad5653fef482145a77712c0039e2daf73716c89536e4f4ff3eb5a12fca0
+    commands:
+      - factory-ci release journey
+    when:
+      - event: push
+        branch: main
+
+  - name: release-push
+    image: 127.0.0.1:5000/factory-ci-node@sha256:449e9ad5653fef482145a77712c0039e2daf73716c89536e4f4ff3eb5a12fca0
+    commands:
+      - factory-ci release push
+    environment:
+      FACTORY_REGISTRY_PUSH_CONFIG:
+        from_secret: registry_push_config
+    when:
+      - event: push
+        branch: main
+
+  - name: deploy
+    image: 127.0.0.1:5000/factory-ci-node@sha256:449e9ad5653fef482145a77712c0039e2daf73716c89536e4f4ff3eb5a12fca0
+    commands:
+      - factory-ci deploy
+    environment:
+      FACTORY_EXE_TOKEN:
+        from_secret: exe_deploy_token
+    when:
+      - event: push
+        branch: main
+
+  - name: verify
+    image: 127.0.0.1:5000/factory-ci-node@sha256:449e9ad5653fef482145a77712c0039e2daf73716c89536e4f4ff3eb5a12fca0
+    commands:
+      - factory-ci verify
+    when:
+      - event: push
+        branch: main
+
+  - name: confirm
+    image: 127.0.0.1:5000/factory-ci-node@sha256:449e9ad5653fef482145a77712c0039e2daf73716c89536e4f4ff3eb5a12fca0
+    commands:
+      - factory-ci deploy confirm
+    environment:
+      FACTORY_EXE_TOKEN:
+        from_secret: exe_deploy_token
+    when:
+      - event: push
+        branch: main
+
+  - name: rollback
+    image: 127.0.0.1:5000/factory-ci-node@sha256:449e9ad5653fef482145a77712c0039e2daf73716c89536e4f4ff3eb5a12fca0
+    commands:
+      - factory-ci rollback if-failed
+    environment:
+      FACTORY_EXE_TOKEN:
+        from_secret: exe_deploy_token
+    when:
+      - event: push
+        branch: main
+        status: [failure]
+
+services:
+  - name: postgres
+    image: postgres:17
+    environment:
+      POSTGRES_USER: factory
+      POSTGRES_PASSWORD: factory
+      POSTGRES_DB: factory
