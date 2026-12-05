@@ -41,10 +41,14 @@
   .k-strong { font-weight: var(--weight-strong); }
   .k-eyebrow { font-size: var(--size-small); font-weight: var(--weight-strong); color: var(--muted); }
 
-  /* One focus indicator everywhere: a ring in the focus colour, on a band of the surface colour. The band keeps the
-     ring at 3:1 or more wherever the control sits, including on tinted panels where the ring alone would vanish.
-     Controls do not animate box-shadow, so the band is there the moment focus arrives. */
-  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; box-shadow: 0 0 0 7px var(--surface); }
+  /* One focus indicator everywhere: a 2px ring in the text colour of what is behind it, 3px clear of the control.
+     The text colour already reaches 4.5:1 on its background, so the ring does too, and the gap keeps it apart from a
+     button of the same colour. Tinted panels set --ring to their own text colour. */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--ring, var(--fg)); outline-offset: 3px; }
+  .k-card.k-tint-1 { --ring: var(--tint-1-fg); }
+  .k-card.k-tint-2 { --ring: var(--tint-2-fg); }
+  .k-card.k-tint-3 { --ring: var(--tint-3-fg); }
+  .k-card.k-tint-4 { --ring: var(--tint-4-fg); }
 
   .k-link { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; display: inline-flex; align-items: center; min-height: 44px; }
   .k-link:hover { text-decoration-thickness: 2px; }

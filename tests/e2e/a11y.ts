@@ -29,37 +29,41 @@ export async function expectAccessible(page: Page, screen: string) {
 }
 
 /**
- * The house focus style: the focused control has a solid ink outline (>= 2px), or it sits in a list row that shows
- * an inset ink outline. Anything else (browser default blue, translucent rings, no indicator) is reported.
+ * The focus style: the focused control has a solid outline of at least 2px (or sits in a list row that shows an inset
+ * outline). The ring must reach 3:1 against what is painted behind it, and where the control's own fill is close to
+ * the ring's colour (a dark button on a light panel) the ring must stand at least 3px clear of it, so the gap shows
+ * and the ring does not read as a thicker edge. Anything else (browser default, translucent rings, no indicator) is reported.
  */
 function focusIndicator(page: Page) {
   return page.evaluate(() => {
     const el = document.activeElement as HTMLElement | null;
     if (!el || el === document.body) return [];
-    const ink = getComputedStyle(document.documentElement).getPropertyValue('--outline').trim();
-    const ctx = document.createElement('canvas').getContext('2d')!;
-    const norm = (c: string) => { ctx.fillStyle = '#000'; ctx.fillStyle = c; return ctx.fillStyle; };
-    const cs = getComputedStyle(el);
-    const outlined = cs.outlineStyle === 'solid' && parseFloat(cs.outlineWidth) >= 2 && norm(cs.outlineColor) === norm(ink);
-    const row = el.closest('[class*="shadow-[inset"]');
-    const rowShadow = row ? getComputedStyle(row).boxShadow : '';
-    const inRow = Boolean(row) && /inset/.test(rowShadow) && rowShadow.includes(norm(ink).startsWith('#') ? (() => { const h = norm(ink); return `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`; })() : ink);
-    const name = (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 32);
-    if (outlined && inRow) return [`two focus indicators (outline and row): ${name}`];
-    if (!outlined && !inRow) return [`focus indicator not ink (${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}): ${name}`];
-    if (!outlined) return [];
-    // The ring must be seen against what is painted under it (3:1, WCAG 1.4.11): the control's own band when it
-    // draws one (a solid box-shadow at least as wide as the ring's reach), otherwise the nearest painted ancestor.
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
     const rgb = (c: string) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; return [d[0]!, d[1]!, d[2]!, d[3]! / 255] as const; };
     const lum = (c: readonly number[]) => { const [r, g, b] = [c[0]!, c[1]!, c[2]!].map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
+    const contrast = (a: readonly number[], b: readonly number[]) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi! + 0.05) / (lo! + 0.05); };
+    const cs = getComputedStyle(el);
+    const name = (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 32);
+    const outlined = cs.outlineStyle === 'solid' && parseFloat(cs.outlineWidth) >= 2 && rgb(cs.outlineColor)[3] === 1;
+    const row = el.closest('[class*="shadow-[inset"]');
+    const inRow = Boolean(row) && /inset/.test(getComputedStyle(row!).boxShadow);
+    if (outlined && inRow) return [`two focus indicators (outline and row): ${name}`];
+    if (!outlined) return inRow ? [] : [`no solid focus ring (${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}): ${name}`];
+    const ring = rgb(cs.outlineColor);
+    const problems: string[] = [];
+    // What the ring is drawn on: the control's own band when it draws one (a solid box-shadow at least as wide as
+    // the ring's reach), otherwise the nearest painted ancestor.
     const reach = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
     const band = /^(rgba?\([^)]+\)|#[0-9a-f]+|[a-z]+\([^)]+\))\s+0px\s+0px\s+0px\s+([\d.]+)px$/i.exec(cs.boxShadow);
     let under: readonly number[] | null = band && parseFloat(band[2]!) >= reach && rgb(band[1]!)[3] === 1 ? rgb(band[1]!) : null;
     for (let node: Element | null = el.parentElement; !under && node; node = node.parentElement) { const bg = rgb(getComputedStyle(node).backgroundColor); if (bg[3] === 1) under = bg; }
     under ??= [255, 255, 255, 1];
-    const [hi, lo] = [lum(rgb(cs.outlineColor)), lum(under)].sort((a, b) => b - a);
-    const ratio = (hi! + 0.05) / (lo! + 0.05);
-    return ratio >= 3 ? [] : [`focus ring ${ratio.toFixed(2)}:1 against what is behind it: ${name}`];
+    const behind = contrast(ring, under);
+    if (behind < 3) problems.push(`focus ring ${behind.toFixed(2)}:1 against what is behind it: ${name}`);
+    // The gap: a ring the colour of the control it surrounds must stand clear of it.
+    const own = rgb(cs.backgroundColor);
+    if (own[3] === 1 && contrast(ring, own) < 3 && parseFloat(cs.outlineOffset) < 3) problems.push(`focus ring touches a control of its own colour (offset ${cs.outlineOffset}): ${name}`);
+    return problems;
   });
 }
 

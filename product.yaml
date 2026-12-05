@@ -15,4 +15,4 @@ factory:
   ciImage: 127.0.0.1:5000/factory-ci-node@sha256:449e9ad5653fef482145a77712c0039e2daf73716c89536e4f4ff3eb5a12fca0
   modules:
     - name: ui
-      version: 0.6.0
+      version: 0.7.0
