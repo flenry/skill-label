@@ -14,6 +14,9 @@ async function read(page: Page, link: string) {
   await page.getByRole('button', { name: 'Read skill' }).click();
 }
 
+/** The refusal message (Next.js adds an announcer of its own with the same role). */
+const refusal = (page: Page) => page.locator('p[role=alert]');
+
 /** Everything the label says in its own words: the page text without the quoted evidence. */
 const ownWords = (page: Page) => page.evaluate(() => {
   const copy = document.body.cloneNode(true) as HTMLElement;
@@ -79,14 +82,14 @@ test('paste a link, read the label, follow the evidence, reopen it, and be refus
 
   // G5: refusals say what happened and make no label.
   await read(page, 'https://gitlab.com/some/skill');
-  await expect(page.getByRole('alert')).toContainText('That link is not on github.com');
-  await expect(page.getByRole('alert')).toContainText('No label was made');
+  await expect(refusal(page)).toContainText('That link is not on github.com');
+  await expect(refusal(page)).toContainText('No label was made');
   await expect(page.getByLabel('Link to a skill on GitHub')).toHaveValue('https://gitlab.com/some/skill');
   await expectAccessible(page, 'home with a refusal');
   await read(page, 'not a link');
-  await expect(page.getByRole('alert')).toContainText('That is not a link to a GitHub repository, folder or file');
+  await expect(refusal(page)).toContainText('That is not a link to a GitHub repository, folder or file');
   await read(page, 'https://github.com/flenry/this-repository-does-not-exist-4f2a');
-  await expect(page.getByRole('alert')).toContainText('GitHub has no public repository, branch or tag at that link', { timeout: 60_000 });
+  await expect(refusal(page)).toContainText('GitHub has no public repository, branch or tag at that link', { timeout: 60_000 });
 
   // An address with no label is a real 404 page.
   const missing = await page.goto(`/l/flenry/skill-label/${'0'.repeat(40)}`);
@@ -105,6 +108,6 @@ test('the form works without JavaScript', async ({ browser }) => {
   await expect(page).toHaveURL(LABEL_ADDRESS, { timeout: 60_000 });
   await expect(page.getByRole('heading', { level: 2, name: 'risky-skill' })).toBeVisible();
   await read(page, 'https://gitlab.com/some/skill');
-  await expect(page.getByRole('alert')).toContainText('That link is not on github.com');
+  await expect(refusal(page)).toContainText('That link is not on github.com');
   await context.close();
 });
