@@ -1,4 +1,4 @@
-import { DEMO_LINK, Header, Page, QUIET_DEMO_LINK, linkClass } from '@/components/brand';
+import { DEMO_LINK, Header, Page, QUIET_DEMO_LINK, inlineLinkClass } from '@/components/brand';
 import { Card } from '@/factory/ui/ui';
 import { CATEGORIES } from '@/lib/analyze';
 import { CATEGORY_INFO } from '@/lib/analyze/categories';
@@ -37,9 +37,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </Card>
         <p className="k-small k-muted mt-5">
           Nothing to paste? Fill in{' '}
-          <a className={linkClass} href={`/?link=${encodeURIComponent(DEMO_LINK)}`}>a demo skill written to trip every check</a>
+          <a className={inlineLinkClass} href={`/?link=${encodeURIComponent(DEMO_LINK)}`}>a demo skill written to trip every check</a>
           {' '}or{' '}
-          <a className={linkClass} href={`/?link=${encodeURIComponent(QUIET_DEMO_LINK)}`}>one that trips none</a>.
+          <a className={inlineLinkClass} href={`/?link=${encodeURIComponent(QUIET_DEMO_LINK)}`}>one that trips none</a>.
         </p>
 
         <section className="mt-16">

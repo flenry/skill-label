@@ -52,3 +52,5 @@ export function Note({ className = '', children }: { className?: string; childre
 }
 
 export const linkClass = 'k-link';
+/** A link inside a sentence keeps the line's height (WCAG 2.5.8); anywhere else use linkClass, 44px tall. */
+export const inlineLinkClass = 'k-link-inline';
