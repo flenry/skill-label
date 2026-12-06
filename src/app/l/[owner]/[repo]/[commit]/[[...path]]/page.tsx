@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { Header, Note, Page, linkClass } from '@/components/brand';
+import { Header, Note, Page, inlineLinkClass, linkClass } from '@/components/brand';
 import { db } from '@/db/client';
 import { Card } from '@/factory/ui/ui';
 import { CATEGORIES, type Category, type Finding, type SkillLabel } from '@/lib/analyze';
@@ -77,7 +77,7 @@ function Skill({ skill, index, label, only }: { skill: SkillLabel; index: number
       {skill.description ? <p className="k-muted mt-2 leading-snug [overflow-wrap:anywhere]">{skill.description}</p> : null}
       <p className="k-small k-muted mt-1 [overflow-wrap:anywhere]">
         {plural(skill.filesRead, 'file')} read in{' '}
-        <a className={linkClass} href={treeUrl(label.owner, label.repo, label.commit, skill.path)}>{skill.path || 'the repository root'}</a>
+        <a className={inlineLinkClass} href={treeUrl(label.owner, label.repo, label.commit, skill.path)}>{skill.path || 'the repository root'}</a>
         {skill.hasSkillFile ? null : ' (no SKILL.md here, so the files were read as one unit)'}
       </p>
 

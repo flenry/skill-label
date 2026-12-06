@@ -2,16 +2,28 @@ import { expect, type Page } from '@playwright/test';
 
 /**
  * Hosted accessibility gate, run on every screen of the core journey in light AND dark mode, at rest AND with
- * each control focused: every control at least 44px tall, every piece of text (including placeholders, links,
+ * each control focused: every control at least 44px tall (links inside a sentence excepted, WCAG 2.5.8), no text under 14px, every piece of text (including placeholders, links,
  * disabled controls and drawn icons) at least 4.5:1 against what is actually painted behind it. Added after independent verification found
  * these classes of defect three rounds running; it checks the class, not the instances.
  */
+/**
+ * Colours are measured in their final state. Instead of sleeping a fixed time, wait for the transitions and
+ * animations that will end (a colour change after switching scheme or moving focus) to finish, then for two frames
+ * to paint. Nothing is switched off, so what is measured is what a person sees once the page is still; endless
+ * animations are not waited for, and nothing waits longer than two seconds.
+ */
+const settled = (page: Page) => page.evaluate(async () => {
+  const ending = document.getAnimations().filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime)));
+  await Promise.race([Promise.all(ending.map((a) => a.finished.catch(() => undefined))), new Promise((resolve) => setTimeout(resolve, 2000))]);
+  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+});
+
 export async function expectAccessible(page: Page, screen: string) {
   const problems: string[] = [];
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await page.waitForTimeout(350); // let colour transitions settle before measuring
+    await settled(page);
     problems.push(...(await audit(page)).map((p) => `${colorScheme}: ${p}`));
     const count = await page.locator('a, button:not([disabled]), input:not([type=hidden]), select, textarea, summary').count();
     for (let i = 0; i < count; i++) {
@@ -19,7 +31,7 @@ export async function expectAccessible(page: Page, screen: string) {
       if (!(await control.isVisible())) continue;
       await page.keyboard.press('Tab'); // real keyboard focus, so :focus-visible applies
       await control.focus();
-      await page.waitForTimeout(200);
+      await settled(page);
       problems.push(...(await focusIndicator(page)).map((p) => `${colorScheme}, focused: ${p}`));
       problems.push(...(await audit(page, true)).map((p) => `${colorScheme}, focused: ${p}`));
       if (colorScheme === 'light') problems.push(...(await focusObscured(page, control)));
@@ -189,12 +201,24 @@ function audit(page: Page, focusedOnly = false) {
 
     for (const el of scope) {
       if (!visible(el) || el.closest('[aria-hidden="true"]')) continue;
-      if (!focusedOnly && el.matches('a, button, input:not([type=hidden]), select, textarea') && el.getBoundingClientRect().height < 44) {
+      // WCAG 2.5.8 exempts a link inside a sentence: it is inline and shares its line with the sentence's own text
+      // (DESIGN.md: `.k-link-inline`). A link that stands alone, or sits in a line of only links, still needs 44px.
+      // "Shares its line": some of the sentence's own text sits on a line the link also occupies (a link alone after a
+      // <br> does not count; found by verification, 6 Dec).
+      const sameLine = (a: DOMRect, b: DOMRect) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.height, b.height) / 2;
+      const inSentence = el.matches('a') && getComputedStyle(el).display === 'inline' && [...(el.parentElement?.childNodes ?? [])].some((n) => {
+        if (n.nodeType !== Node.TEXT_NODE || !/[\p{L}\p{N}]/u.test(n.textContent ?? '')) return false;
+        const range = document.createRange(); range.selectNodeContents(n);
+        return [...range.getClientRects()].some((t) => [...el.getClientRects()].some((l) => sameLine(t, l)));
+      });
+      if (!focusedOnly && !inSentence && el.matches('a, button, input:not([type=hidden]), select, textarea') && el.getBoundingClientRect().height < 44) {
         out.push(`target ${Math.round(el.getBoundingClientRect().height)}px: ${name(el)}`);
       }
       // Disabled controls are measured like any other: the house rule has no exemption for them.
       const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim());
       if (ownText) { const r = ratio(getComputedStyle(el).color, el); if (r < 4.5) out.push(`text ${r.toFixed(2)}: ${name(el)}`); }
+      // No text under 14px anywhere (DESIGN.md). Found 6 Dec: code inside a docs table was 12.6px.
+      if (ownText && !focusedOnly) { const size = parseFloat(getComputedStyle(el).fontSize); if (size < 13.95) out.push(`text ${size.toFixed(1)}px, under 14px: ${name(el)}`); }
       // Text must be shown in full: nothing cut off by an ellipsis or a hidden overflow. Screen-reader-only
       // labels (1px boxes) are hidden on purpose and skipped.
       if (ownText && !focusedOnly && el.getBoundingClientRect().width > 4 && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'visible') out.push(`clipped text: ${name(el)}`);

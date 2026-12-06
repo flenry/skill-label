@@ -52,6 +52,10 @@
 
   .k-link { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; display: inline-flex; align-items: center; min-height: 44px; }
   .k-link:hover { text-decoration-thickness: 2px; }
+  /* A link inside a sentence: it keeps the line's height, so a paragraph does not break around a 44px box. WCAG
+     2.5.8 exempts targets in running text; use it only there (the gate refuses it anywhere else). */
+  .k-link-inline { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  .k-link-inline:hover { text-decoration-thickness: 2px; }
   .k-navlink { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 14px; border-radius: var(--radius-control); color: var(--fg); font-size: var(--size-small); font-weight: var(--weight-strong); transition: background-color var(--dur) var(--ease); }
   .k-navlink:hover { background: var(--surface-2); }
 
@@ -76,7 +80,7 @@
   .k-check input:checked::before { background: var(--fg); border-color: var(--fg); box-shadow: inset 0 0 0 4px var(--surface); }
   .k-help { margin-top: 8px; font-size: var(--size-small); color: var(--muted); }
 
-  .k-card { background: var(--surface); color: var(--fg); border-radius: var(--radius-card); border: var(--border-w) solid var(--line); box-shadow: var(--shadow-card); padding: clamp(22px, 4vw, var(--card-pad)); }
+  .k-card { --ring: var(--fg); background: var(--surface); color: var(--fg); border-radius: var(--radius-card); border: var(--border-w) solid var(--line); box-shadow: var(--shadow-card); padding: clamp(22px, 4vw, var(--card-pad)); }
   .k-card-raised { box-shadow: var(--shadow-raised); }
   .k-card-quiet { background: var(--surface-2); }
   .k-tint-1 { background: var(--tint-1); color: var(--tint-1-fg); border-color: transparent; }
@@ -100,7 +104,11 @@
   /* ---- Pieces beyond the landing page ---- */
   .k-field[aria-invalid='true'] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
   .k-error { margin-top: 8px; font-size: var(--size-small); font-weight: var(--weight-strong); color: var(--danger); }
-  .k-alert { border-radius: var(--radius-card); border: 2px solid var(--danger); background: var(--surface); color: var(--fg); padding: 16px 20px; }
+  /* One hairline in the danger colour on a faint danger wash: clearly an error without a heavy 2px frame (DESIGN.md). */
+  .k-alert { --k-alert-wash: 7%; border-radius: var(--radius-card); border: 1px solid var(--danger); background: color-mix(in oklab, var(--danger) var(--k-alert-wash), var(--surface)); color: var(--fg); padding: 16px 20px; }
+  /* In dark mode 7% barely shifts a dark card, so the alert read as an ordinary card: a stronger wash there. */
+  html.dark .k-alert { --k-alert-wash: 14%; }
+  @media (prefers-color-scheme: dark) { :root:not(.light) .k-alert { --k-alert-wash: 14%; } }
   .k-alert strong { color: var(--danger); font-weight: var(--weight-strong); }
 
   .k-price { font-family: var(--font-display); font-weight: var(--weight-display); letter-spacing: var(--tracking-display); font-size: clamp(40px, 5vw, 56px); line-height: 1; }
