@@ -13,15 +13,16 @@ export async function expectAccessible(page: Page, screen: string) {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.waitForTimeout(350); // let colour transitions settle before measuring
     problems.push(...(await audit(page)).map((p) => `${colorScheme}: ${p}`));
-    const count = await page.locator('a, button:not([disabled]), input:not([type=hidden]), select, textarea').count();
+    const count = await page.locator('a, button:not([disabled]), input:not([type=hidden]), select, textarea, summary').count();
     for (let i = 0; i < count; i++) {
-      const control = page.locator('a, button:not([disabled]), input:not([type=hidden]), select, textarea').nth(i);
+      const control = page.locator('a, button:not([disabled]), input:not([type=hidden]), select, textarea, summary').nth(i);
       if (!(await control.isVisible())) continue;
       await page.keyboard.press('Tab'); // real keyboard focus, so :focus-visible applies
       await control.focus();
       await page.waitForTimeout(200);
       problems.push(...(await focusIndicator(page)).map((p) => `${colorScheme}, focused: ${p}`));
       problems.push(...(await audit(page, true)).map((p) => `${colorScheme}, focused: ${p}`));
+      if (colorScheme === 'light') problems.push(...(await focusObscured(page, control)));
     }
   }
   await page.emulateMedia({ colorScheme: null });
@@ -29,38 +30,107 @@ export async function expectAccessible(page: Page, screen: string) {
 }
 
 /**
- * The house focus style: the focused control has a solid ink outline (>= 2px), or it sits in a list row that shows
- * an inset ink outline. Anything else (browser default blue, translucent rings, no indicator) is reported.
+ * The focus style: the focused control has a solid outline of at least 2px (or sits in a list row that shows an inset
+ * outline). The ring must reach 3:1 against what is painted behind it, and where the control's own fill is close to
+ * the ring's colour (a dark button on a light panel) the ring must stand at least 3px clear of it, so the gap shows
+ * and the ring does not read as a thicker edge. Anything else (browser default, translucent rings, no indicator) is reported.
  */
 function focusIndicator(page: Page) {
   return page.evaluate(() => {
     const el = document.activeElement as HTMLElement | null;
     if (!el || el === document.body) return [];
-    const ink = getComputedStyle(document.documentElement).getPropertyValue('--outline').trim();
-    const ctx = document.createElement('canvas').getContext('2d')!;
-    const norm = (c: string) => { ctx.fillStyle = '#000'; ctx.fillStyle = c; return ctx.fillStyle; };
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    const rgb = (c: string) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = '#000'; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; return [d[0]!, d[1]!, d[2]!, d[3]! / 255] as const; };
+    const lum = (c: readonly number[]) => { const [r, g, b] = [c[0]!, c[1]!, c[2]!].map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
+    const contrast = (a: readonly number[], b: readonly number[]) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi! + 0.05) / (lo! + 0.05); };
     const cs = getComputedStyle(el);
-    const outlined = cs.outlineStyle === 'solid' && parseFloat(cs.outlineWidth) >= 2 && norm(cs.outlineColor) === norm(ink);
-    const row = el.closest('[class*="shadow-[inset"]');
-    const rowShadow = row ? getComputedStyle(row).boxShadow : '';
-    const inRow = Boolean(row) && /inset/.test(rowShadow) && rowShadow.includes(norm(ink).startsWith('#') ? (() => { const h = norm(ink); return `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`; })() : ink);
     const name = (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 32);
+    const outlined = cs.outlineStyle === 'solid' && parseFloat(cs.outlineWidth) >= 2 && rgb(cs.outlineColor)[3] === 1;
+    const row = el.closest('[class*="shadow-[inset"]');
+    const inRow = Boolean(row) && /inset/.test(getComputedStyle(row!).boxShadow);
     if (outlined && inRow) return [`two focus indicators (outline and row): ${name}`];
-    return outlined || inRow ? [] : [`focus indicator not ink (${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}): ${name}`];
+    if (!outlined) return inRow ? [] : [`no solid focus ring (${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor}): ${name}`];
+    const ring = rgb(cs.outlineColor);
+    const problems: string[] = [];
+    // What the ring is drawn on: the control's own band when it draws one (a solid box-shadow at least as wide as
+    // the ring's reach), otherwise the nearest painted ancestor.
+    const reach = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
+    const band = /^(rgba?\([^)]+\)|#[0-9a-f]+|[a-z]+\([^)]+\))\s+0px\s+0px\s+0px\s+([\d.]+)px$/i.exec(cs.boxShadow);
+    let under: readonly number[] | null = band && parseFloat(band[2]!) >= reach && rgb(band[1]!)[3] === 1 ? rgb(band[1]!) : null;
+    for (let node: Element | null = el.parentElement; !under && node; node = node.parentElement) { const bg = rgb(getComputedStyle(node).backgroundColor); if (bg[3] === 1) under = bg; }
+    under ??= [255, 255, 255, 1];
+    // The whole ring must be on screen: an ancestor that clips its overflow (a rounded card with overflow hidden)
+    // can cut it off, leaving a line on one side only (found on a collapsed "Show more" row in Skill label, 6 Dec).
+    const box = el.getBoundingClientRect();
+    for (let node: Element | null = el.parentElement; node && node !== document.body; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+      // Overflow is clipped at the padding box: inside the borders.
+      const outer = node.getBoundingClientRect();
+      const clip = { left: outer.left + parseFloat(style.borderLeftWidth), top: outer.top + parseFloat(style.borderTopWidth), right: outer.right - parseFloat(style.borderRightWidth), bottom: outer.bottom - parseFloat(style.borderBottomWidth) };
+      const cut = Math.max(clip.left - (box.left - reach), clip.top - (box.top - reach), (box.right + reach) - clip.right, (box.bottom + reach) - clip.bottom);
+      if (cut > 0.5) { problems.push(`focus ring cut off by ${cut.toFixed(1)}px (overflow ${style.overflowX}/${style.overflowY}): ${name}`); break; }
+    }
+    const behind = contrast(ring, under);
+    if (behind < 3) problems.push(`focus ring ${behind.toFixed(2)}:1 against what is behind it: ${name}`);
+    // The gap: a ring the colour of the control it surrounds must stand clear of it.
+    const own = rgb(cs.backgroundColor);
+    if (own[3] === 1 && contrast(ring, own) < 3 && parseFloat(cs.outlineOffset) < 3) problems.push(`focus ring touches a control of its own colour (offset ${cs.outlineOffset}): ${name}`);
+    return problems;
   });
 }
 
-/** The bundled house typeface actually loaded and is what headings render in (not a silent fallback). */
+/**
+ * Focus must never land under a sticky or fixed bar (WCAG 2.4.11). The page is scrolled to its end and then to its
+ * start before the control is focused again and scrolled into view as keyboard focus does, so the browser has to
+ * scroll up to it (as with Shift+Tab) and down to it; each time no sticky or fixed element may cover any part of the control or its ring. Found on 6 Dec: the kit's
+ * sticky top bar hid controls reached by tabbing backwards.
+ */
+async function focusObscured(page: Page, control: ReturnType<Page['locator']>) {
+  const problems: string[] = [];
+  for (const end of ['bottom', 'top'] as const) {
+    await page.evaluate((to) => { (document.activeElement as HTMLElement | null)?.blur(); window.scrollTo(0, to === 'bottom' ? document.documentElement.scrollHeight : 0); }, end);
+    // Keyboard focus scrolls the control only as far as needed (to the nearest edge, minus the page's scroll
+    // padding); a programmatic focus() may centre it instead, which would hide the problem.
+    await control.evaluate((el) => { (el as HTMLElement).focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    problems.push(...(await page.evaluate((from) => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return [];
+      const cs = getComputedStyle(el);
+      const reach = cs.outlineStyle === 'none' ? 0 : parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
+      const box = el.getBoundingClientRect();
+      const ring = { left: box.left - reach, top: box.top - reach, right: box.right + reach, bottom: box.bottom + reach };
+      const name = (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 32);
+      const out: string[] = [];
+      for (const other of document.querySelectorAll('body *')) {
+        const position = getComputedStyle(other).position;
+        if ((position !== 'sticky' && position !== 'fixed') || other.contains(el)) continue;
+        const r = other.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0 || getComputedStyle(other).visibility === 'hidden') continue;
+        // A sticky element only covers anything once it is stuck; otherwise it is in the flow above the control.
+        const overlap = Math.min(r.right, ring.right) - Math.max(r.left, ring.left) > 0.5 && Math.min(r.bottom, ring.bottom) - Math.max(r.top, ring.top) > 0.5;
+        if (overlap) out.push(`focus hidden under a ${position} element (${other.tagName.toLowerCase()}) when reached from the ${from}: ${name}`);
+      }
+      return out;
+    }, end === 'bottom' ? 'end of the page' : 'start of the page')));
+  }
+  return problems;
+}
+
+/** The theme's bundled typeface actually loaded and is what the page renders in (not a silent fallback). */
 export async function expectHouseTypeface(page: Page) {
   const type = await page.evaluate(async () => {
     await document.fonts.ready;
-    const heading = document.querySelector('h1') ?? document.body;
+    const first = (family: string) => family.split(',')[0]!.replace(/["']/g, '').trim();
+    const wanted = first(getComputedStyle(document.documentElement).getPropertyValue('--font-body'));
     return {
-      first: getComputedStyle(heading).fontFamily.split(',')[0]!.replace(/["']/g, '').trim(),
-      loaded: [...document.fonts].some((f) => f.family.replace(/["']/g, '') === 'Nunito Variable' && f.status === 'loaded'),
+      wanted: wanted !== '',
+      body: first(getComputedStyle(document.body).fontFamily) === wanted,
+      loaded: [...document.fonts].some((f) => first(f.family) === wanted && f.status === 'loaded'),
     };
   });
-  expect(type, 'house typeface').toEqual({ first: 'Nunito Variable', loaded: true });
+  expect(type, 'theme typeface').toEqual({ wanted: true, body: true, loaded: true });
 }
 
 function audit(page: Page, focusedOnly = false) {
