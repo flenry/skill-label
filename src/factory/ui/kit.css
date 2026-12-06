@@ -105,7 +105,10 @@
   .k-field[aria-invalid='true'] { border-color: var(--danger); box-shadow: 0 0 0 1px var(--danger); }
   .k-error { margin-top: 8px; font-size: var(--size-small); font-weight: var(--weight-strong); color: var(--danger); }
   /* One hairline in the danger colour on a faint danger wash: clearly an error without a heavy 2px frame (DESIGN.md). */
-  .k-alert { border-radius: var(--radius-card); border: 1px solid var(--danger); background: color-mix(in oklab, var(--danger) 7%, var(--surface)); color: var(--fg); padding: 16px 20px; }
+  .k-alert { --k-alert-wash: 7%; border-radius: var(--radius-card); border: 1px solid var(--danger); background: color-mix(in oklab, var(--danger) var(--k-alert-wash), var(--surface)); color: var(--fg); padding: 16px 20px; }
+  /* In dark mode 7% barely shifts a dark card, so the alert read as an ordinary card: a stronger wash there. */
+  html.dark .k-alert { --k-alert-wash: 14%; }
+  @media (prefers-color-scheme: dark) { :root:not(.light) .k-alert { --k-alert-wash: 14%; } }
   .k-alert strong { color: var(--danger); font-weight: var(--weight-strong); }
 
   .k-price { font-family: var(--font-display); font-weight: var(--weight-display); letter-spacing: var(--tracking-display); font-size: clamp(40px, 5vw, 56px); line-height: 1; }

@@ -203,7 +203,14 @@ function audit(page: Page, focusedOnly = false) {
       if (!visible(el) || el.closest('[aria-hidden="true"]')) continue;
       // WCAG 2.5.8 exempts a link inside a sentence: it is inline and shares its line with the sentence's own text
       // (DESIGN.md: `.k-link-inline`). A link that stands alone, or sits in a line of only links, still needs 44px.
-      const inSentence = el.matches('a') && getComputedStyle(el).display === 'inline' && [...(el.parentElement?.childNodes ?? [])].some((n) => n.nodeType === Node.TEXT_NODE && /[\p{L}\p{N}]/u.test(n.textContent ?? ''));
+      // "Shares its line": some of the sentence's own text sits on a line the link also occupies (a link alone after a
+      // <br> does not count; found by verification, 6 Dec).
+      const sameLine = (a: DOMRect, b: DOMRect) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.height, b.height) / 2;
+      const inSentence = el.matches('a') && getComputedStyle(el).display === 'inline' && [...(el.parentElement?.childNodes ?? [])].some((n) => {
+        if (n.nodeType !== Node.TEXT_NODE || !/[\p{L}\p{N}]/u.test(n.textContent ?? '')) return false;
+        const range = document.createRange(); range.selectNodeContents(n);
+        return [...range.getClientRects()].some((t) => [...el.getClientRects()].some((l) => sameLine(t, l)));
+      });
       if (!focusedOnly && !inSentence && el.matches('a, button, input:not([type=hidden]), select, textarea') && el.getBoundingClientRect().height < 44) {
         out.push(`target ${Math.round(el.getBoundingClientRect().height)}px: ${name(el)}`);
       }
