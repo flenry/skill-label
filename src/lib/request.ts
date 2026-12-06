@@ -15,8 +15,9 @@ export async function origin(): Promise<string> {
  * earlier entry, and X-Real-IP, which the proxy passes through untouched, is the visitor's to choose. Taking the
  * first entry let anyone dodge the limit with one header: do not change this back.
  *
- * Next.js gives app code no connection address, so a request without the header (possible only off exe.dev, such
- * as a local run; the live container is reachable only through the proxy) counts as one shared "direct" visitor.
+ * A request that reaches the app without the header (only off exe.dev, such as a local run; the live container is
+ * reachable only through the proxy) gets one from Next.js, which sets X-Forwarded-For to the connection's address
+ * when it is missing and leaves it alone otherwise; "direct" is the bucket for the case where even that is absent.
  */
 export function visitorFrom(header: (name: string) => string | null): string {
   const hops = (header('x-forwarded-for') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
