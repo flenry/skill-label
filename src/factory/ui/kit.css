@@ -139,6 +139,8 @@
 
   /* A link to a part of the page lands below the sticky nav, not under it. */
   [id] { scroll-margin-top: 96px; }
+  /* Keyboard focus and in-page links scroll clear of the sticky top bar (and a little below it), never under it. */
+  html { scroll-padding-top: 96px; scroll-padding-bottom: 16px; }
 
   /* Signed-in apps. */
   .k-navlink[aria-current='page'] { background: var(--surface-2); }

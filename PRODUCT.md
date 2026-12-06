@@ -31,7 +31,7 @@ Open the home page → paste the link to the demo skill → the label opens with
 
 ## First-release scope
 
-In: public GitHub repositories; skills identified by a `SKILL.md` (any folder holding one, with the files beside it); fixed rules; permanent label pages; the Sunday house theme; works without JavaScript.
+In: public GitHub repositories; skills identified by a `SKILL.md` (any folder holding one, with the files beside it); fixed rules; permanent label pages; the factory's Hairline theme; works without JavaScript.
 
 Not in the first release: private repositories; a GitHub app that re-reads on every change; team rules that block installs; marketplace names; reading skills from other hosts; AI-assisted reading. Rules read commands and scripts as text: they do not run anything and can miss behaviour that is assembled at run time; the label says so.
 
@@ -39,5 +39,5 @@ Privacy: the product stores the label (repository, path, commit, findings) and, 
 
 ## Reuse decisions
 
-- Reused: the factory Next.js + Postgres starter, the copied UI module with the Sunday theme and Nunito, the hosted accessibility gate, the pinned factory CI workflow, `factory provision` for the VM, and the factory's exe.dev preview address (no custom domain yet).
+- Reused: the factory Next.js + Postgres starter, the copied UI kit with the Hairline theme and its bundled Inter typeface, the hosted accessibility gate, the pinned factory CI workflow, `factory provision` for the VM, and the factory's exe.dev preview address (no custom domain yet).
 - Created in the product: reading a GitHub archive, the label rules, label pages (product-specific). Candidate to move into the factory if another product needs it: the hashed per-visitor hourly limit.

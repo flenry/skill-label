@@ -38,8 +38,9 @@ export function Page({ children }: { children: ReactNode }) {
     <main className={`${column} pt-8 pb-16 sm:pt-12`}>
       {children}
       <footer className="k-small k-muted mt-16 border-t border-line pt-5 leading-relaxed">
-        Skill label reads public GitHub repositories as text and runs nothing from them. The rules and this site are open:{' '}
-        <a className="k-link" href="https://github.com/flenry/skill-label">github.com/flenry/skill-label</a>
+        <p>Skill label reads public GitHub repositories as text and runs nothing from them. The rules and this site are open:</p>
+        {/* On its own line, so its focus ring has room and does not touch the sentence above. */}
+        <a className="k-link mt-1" href="https://github.com/flenry/skill-label">github.com/flenry/skill-label</a>
       </footer>
     </main>
   );

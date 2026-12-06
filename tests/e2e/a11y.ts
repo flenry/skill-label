@@ -22,6 +22,7 @@ export async function expectAccessible(page: Page, screen: string) {
       await page.waitForTimeout(200);
       problems.push(...(await focusIndicator(page)).map((p) => `${colorScheme}, focused: ${p}`));
       problems.push(...(await audit(page, true)).map((p) => `${colorScheme}, focused: ${p}`));
+      if (colorScheme === 'light') problems.push(...(await focusObscured(page, control)));
     }
   }
   await page.emulateMedia({ colorScheme: null });
@@ -59,7 +60,7 @@ function focusIndicator(page: Page) {
     for (let node: Element | null = el.parentElement; !under && node; node = node.parentElement) { const bg = rgb(getComputedStyle(node).backgroundColor); if (bg[3] === 1) under = bg; }
     under ??= [255, 255, 255, 1];
     // The whole ring must be on screen: an ancestor that clips its overflow (a rounded card with overflow hidden)
-    // can cut it off, leaving a line on one side only (found on a collapsed "Show more" row, 6 Dec).
+    // can cut it off, leaving a line on one side only (found on a collapsed "Show more" row in Skill label, 6 Dec).
     const box = el.getBoundingClientRect();
     for (let node: Element | null = el.parentElement; node && node !== document.body; node = node.parentElement) {
       const style = getComputedStyle(node);
@@ -77,6 +78,44 @@ function focusIndicator(page: Page) {
     if (own[3] === 1 && contrast(ring, own) < 3 && parseFloat(cs.outlineOffset) < 3) problems.push(`focus ring touches a control of its own colour (offset ${cs.outlineOffset}): ${name}`);
     return problems;
   });
+}
+
+/**
+ * Focus must never land under a sticky or fixed bar (WCAG 2.4.11). The page is scrolled to its end and then to its
+ * start before the control is focused again and scrolled into view as keyboard focus does, so the browser has to
+ * scroll up to it (as with Shift+Tab) and down to it; each time no sticky or fixed element may cover any part of the control or its ring. Found on 6 Dec: the kit's
+ * sticky top bar hid controls reached by tabbing backwards.
+ */
+async function focusObscured(page: Page, control: ReturnType<Page['locator']>) {
+  const problems: string[] = [];
+  for (const end of ['bottom', 'top'] as const) {
+    await page.evaluate((to) => { (document.activeElement as HTMLElement | null)?.blur(); window.scrollTo(0, to === 'bottom' ? document.documentElement.scrollHeight : 0); }, end);
+    // Keyboard focus scrolls the control only as far as needed (to the nearest edge, minus the page's scroll
+    // padding); a programmatic focus() may centre it instead, which would hide the problem.
+    await control.evaluate((el) => { (el as HTMLElement).focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    problems.push(...(await page.evaluate((from) => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return [];
+      const cs = getComputedStyle(el);
+      const reach = cs.outlineStyle === 'none' ? 0 : parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
+      const box = el.getBoundingClientRect();
+      const ring = { left: box.left - reach, top: box.top - reach, right: box.right + reach, bottom: box.bottom + reach };
+      const name = (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 32);
+      const out: string[] = [];
+      for (const other of document.querySelectorAll('body *')) {
+        const position = getComputedStyle(other).position;
+        if ((position !== 'sticky' && position !== 'fixed') || other.contains(el)) continue;
+        const r = other.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0 || getComputedStyle(other).visibility === 'hidden') continue;
+        // A sticky element only covers anything once it is stuck; otherwise it is in the flow above the control.
+        const overlap = Math.min(r.right, ring.right) - Math.max(r.left, ring.left) > 0.5 && Math.min(r.bottom, ring.bottom) - Math.max(r.top, ring.top) > 0.5;
+        if (overlap) out.push(`focus hidden under a ${position} element (${other.tagName.toLowerCase()}) when reached from the ${from}: ${name}`);
+      }
+      return out;
+    }, end === 'bottom' ? 'end of the page' : 'start of the page')));
+  }
+  return problems;
 }
 
 /** The theme's bundled typeface actually loaded and is what the page renders in (not a silent fallback). */
