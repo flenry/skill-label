@@ -12,7 +12,7 @@ deploy:
   hostname: skill-label.exe.xyz
 factory:
   version: 0.1.4
-  ciImage: 127.0.0.1:5000/factory-ci-node@sha256:0401bd124d580e683dd243bad562fda15d72c8260d0ca8fdb7f7779f0f957910
+  ciImage: 127.0.0.1:5000/factory-ci-node@sha256:ff1454e637658e7704e170e8b97c45b5c44333f7f8e36b18e6b3fc6776cac1c1
   modules:
     - name: ui
       version: 0.8.1
